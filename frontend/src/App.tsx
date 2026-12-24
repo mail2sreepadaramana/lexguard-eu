@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PORTFOLIO_CONTRACTS, type PlaybookItem, type PortfolioContract } from './data/contractsPortfolio';
 import { LEGAL_GLOSSARY, type LegalTermDef } from './data/legalGlossary';
+import { buildContractFromText, extractTextFromFile } from './utils/docExtractor';
 import PdfAuditPanel from './components/PdfAuditPanel';
 
 type Rules = {
@@ -74,6 +75,8 @@ const renderInteractiveText = (text: string, onSelect: (d: LegalTermDef) => void
 export default function App() {
   const [view, setView] = useState<'matrix' | 'detail' | 'rules' | 'pdf'>('matrix');
   const [filter, setFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'PASS'>('ALL');
+  const [contracts, setContracts] = useState<PortfolioContract[]>(PORTFOLIO_CONTRACTS);
+  const [uploading, setUploading] = useState(false);
   const [selectedContract, setSelectedContract] = useState<PortfolioContract>(PORTFOLIO_CONTRACTS[0]);
   const [selectedItemId, setSelectedItemId] = useState<string>(PORTFOLIO_CONTRACTS[0].items[0].id);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -88,14 +91,14 @@ export default function App() {
   });
 
   const evaluatedPortfolio = useMemo(() => {
-    return PORTFOLIO_CONTRACTS.map((contract) => ({
+    return contracts.map((contract) => ({
       ...contract,
       items: contract.items.map((item) => {
         const res = evaluateItem(item, rules);
         return { ...item, status: res.status, issue: res.reason };
       }),
     }));
-  }, [rules]);
+  }, [rules, contracts]);
 
   const allItems = evaluatedPortfolio.flatMap((c) => c.items);
   const highCount = allItems.filter((i) => i.status === 'HIGH').length;
@@ -106,6 +109,22 @@ export default function App() {
   const filteredItems = currentContract.items.filter((i) => filter === 'ALL' || i.status === filter);
   const activeItem = currentContract.items.find((i) => i.id === selectedItemId) ?? currentContract.items[0];
 
+  const handleAddFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const text = await extractTextFromFile(file);
+      const newContract = buildContractFromText(file.name, text);
+      setContracts((prev) => [newContract, ...prev]);
+      setSelectedContract(newContract);
+      setSelectedItemId(newContract.items[0].id);
+      setView('matrix');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
   const openClause = (contract: PortfolioContract, item: PlaybookItem) => {
     setSelectedContract(contract);
     setSelectedItemId(item.id);
@@ -428,6 +447,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
