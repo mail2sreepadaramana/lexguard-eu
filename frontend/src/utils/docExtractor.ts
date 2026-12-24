@@ -2,6 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import mammoth from 'mammoth';
 import type { PlaybookItem, PortfolioContract } from '../data/contractsPortfolio';
+import { redactPiiClientSide } from './piiGuard';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
@@ -38,7 +39,8 @@ function findSnippet(text: string, regex: RegExp, fallback: string): string {
 }
 
 export function buildContractFromText(fileName: string, rawText: string): PortfolioContract {
-  const lower = rawText.toLowerCase();
+  const { redactedText, count: piiCount } = redactPiiClientSide(rawText);
+  const lower = redactedText.toLowerCase();
 
   const hasDpa = lower.includes('dpa') || lower.includes('data processing addendum') || lower.includes('data processing agreement');
   const hasAiTrain = lower.includes('ai training') || lower.includes('train') && lower.includes('model');
@@ -56,7 +58,7 @@ export function buildContractFromText(fileName: string, rawText: string): Portfo
       shortTag: hasDpa && !hasAiTrain ? 'DPA Present' : hasAiTrain ? 'AI Training Risk' : 'Missing DPA',
       status: hasDpa && !hasAiTrain ? 'PASS' : 'HIGH',
       clauseTitle: 'Data Protection & AI Terms',
-      clauseText: findSnippet(rawText, /(gdpr|dpa|data processing|personal data|ai training)/i, 'No explicit GDPR or DPA clause detected in the uploaded document.'),
+      clauseText: findSnippet(redactedText, /(gdpr|dpa|data processing|personal data|ai training)/i, 'No explicit GDPR or DPA clause detected in the uploaded document.'),
       issue: hasAiTrain
         ? 'Detected language allowing vendor AI model training on client data.'
         : hasDpa
@@ -71,7 +73,7 @@ export function buildContractFromText(fileName: string, rawText: string): Portfo
       shortTag: hasUnlimited ? 'Unlimited' : has6Mo ? '6-mo Cap' : '12-mo / Check',
       status: hasUnlimited ? 'HIGH' : has6Mo ? 'MEDIUM' : 'PASS',
       clauseTitle: 'Limitation of Liability',
-      clauseText: findSnippet(rawText, /(liability|indemnif|damages|cap)/i, 'No explicit limitation of liability clause detected.'),
+      clauseText: findSnippet(redactedText, /(liability|indemnif|damages|cap)/i, 'No explicit limitation of liability clause detected.'),
       issue: hasUnlimited
         ? 'Unlimited client liability language detected.'
         : has6Mo
@@ -86,7 +88,7 @@ export function buildContractFromText(fileName: string, rawText: string): Portfo
       shortTag: `${renewalDays}d Notice`,
       status: renewalDays > 60 ? 'HIGH' : renewalDays > 30 ? 'MEDIUM' : 'PASS',
       clauseTitle: 'Term & Auto-Renewal',
-      clauseText: findSnippet(rawText, /(renew|auto-renew|notice|termination|term)/i, 'No auto-renewal notice clause detected.'),
+      clauseText: findSnippet(redactedText, /(renew|auto-renew|notice|termination|term)/i, 'No auto-renewal notice clause detected.'),
       issue: `${renewalDays}-day renewal notice window evaluated against firm policy.`,
       safeReplacement: 'Either party may opt out of renewal with 30 days prior written notice before the end of the current term.',
     },
@@ -97,7 +99,7 @@ export function buildContractFromText(fileName: string, rawText: string): Portfo
       shortTag: hasDelaware ? 'Non-EU Law' : 'EU / Check Law',
       status: hasDelaware ? 'HIGH' : 'PASS',
       clauseTitle: 'Governing Law & Jurisdiction',
-      clauseText: findSnippet(rawText, /(governing law|jurisdiction|delaware|estonia|latvia|lithuania|courts)/i, 'No explicit governing law clause detected.'),
+      clauseText: findSnippet(redactedText, /(governing law|jurisdiction|delaware|estonia|latvia|lithuania|courts)/i, 'No explicit governing law clause detected.'),
       issue: hasDelaware
         ? 'Non-EU governing law detected (e.g., Delaware/US).'
         : 'No non-EU jurisdiction trigger detected. Confirm Baltic/EU governing law.',
@@ -108,10 +110,11 @@ export function buildContractFromText(fileName: string, rawText: string): Portfo
   return {
     id: `uploaded-${Date.now()}`,
     name: fileName.replace(/\.(pdf|docx|txt)$/i, ''),
-    vendor: 'Uploaded Client File',
+    vendor: piiCount > 0 ? `Uploaded File •  PII Masked` : 'Uploaded File • Clean',
     value: 'Uploaded Doc',
     jurisdiction: hasDelaware ? 'Non-EU Flag' : 'EU / Review',
     items,
   };
 }
+
 
