@@ -1,5 +1,59 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PORTFOLIO_CONTRACTS, type PlaybookItem, type PortfolioContract } from './data/contractsPortfolio';
+
+type Rules = {
+  requireDpa: boolean;
+  strictEuLaw: boolean;
+  maxRenewalDays: 30 | 60 | 90;
+  minLiabilityMonths: 6 | 12;
+};
+
+const evaluateItem = (item: PlaybookItem, rules: Rules): { status: PlaybookItem['status']; reason: string } => {
+  const tag = item.shortTag.toLowerCase();
+
+  if (item.key === 'GDPR') {
+    if (!rules.requireDpa) return { status: 'PASS', reason: 'Playbook Rule OFF: GDPR DPA check bypassed by firm policy.' };
+    return { status: item.status, reason: item.issue };
+  }
+
+  if (item.key === 'Law') {
+    if (!rules.strictEuLaw) return { status: 'PASS', reason: 'Playbook Rule OFF: Non-EU governing law permitted.' };
+    return { status: item.status, reason: item.issue };
+  }
+
+  if (item.key === 'Renewal') {
+    const match = item.shortTag.match(/(\d+)/);
+    const days = match ? parseInt(match[1], 10) : 30;
+    if (days > rules.maxRenewalDays) {
+      return {
+        status: 'HIGH',
+        reason: `Deterministic Rule Triggered: ${days}-day notice exceeds firm max (${rules.maxRenewalDays} days).`,
+      };
+    }
+    if (days === rules.maxRenewalDays && days > 30) {
+      return {
+        status: 'MEDIUM',
+        reason: `At firm threshold (${days} days). Recommend negotiating down to 30 days.`,
+      };
+    }
+    return { status: 'PASS', reason: `Compliant: ${days}-day notice is within firm threshold (${rules.maxRenewalDays} days).` };
+  }
+
+  if (item.key === 'Liability') {
+    if (tag.includes('unlimited')) {
+      return { status: 'HIGH', reason: 'Deterministic Rule Triggered: Unlimited client liability is strictly prohibited.' };
+    }
+    if (tag.includes('6-mo') && rules.minLiabilityMonths === 12) {
+      return {
+        status: 'HIGH',
+        reason: 'Deterministic Rule Triggered: 6-month cap is below firm minimum (12 months).',
+      };
+    }
+    return { status: item.status, reason: item.issue };
+  }
+
+  return { status: item.status, reason: item.issue };
+};
 
 const badgeStyle = (status: PlaybookItem['status']) => {
   if (status === 'HIGH') return { bg: '#FEE2E2', color: '#991B1B', dot: '🔴', label: 'Urgent Fix' };
@@ -8,17 +62,38 @@ const badgeStyle = (status: PlaybookItem['status']) => {
 };
 
 export default function App() {
-  const [view, setView] = useState<'matrix' | 'detail'>('matrix');
+  const [view, setView] = useState<'matrix' | 'detail' | 'rules'>('matrix');
   const [filter, setFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'PASS'>('ALL');
   const [selectedContract, setSelectedContract] = useState<PortfolioContract>(PORTFOLIO_CONTRACTS[0]);
   const [selectedItemId, setSelectedItemId] = useState<string>(PORTFOLIO_CONTRACTS[0].items[0].id);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [summaryCopied, setSummaryCopied] = useState(false);
 
-  const allItems = PORTFOLIO_CONTRACTS.flatMap((c) => c.items);
+  const [rules, setRules] = useState<Rules>({
+    requireDpa: true,
+    strictEuLaw: true,
+    maxRenewalDays: 60,
+    minLiabilityMonths: 6,
+  });
+
+  const evaluatedPortfolio = useMemo(() => {
+    return PORTFOLIO_CONTRACTS.map((contract) => ({
+      ...contract,
+      items: contract.items.map((item) => {
+        const res = evaluateItem(item, rules);
+        return { ...item, status: res.status, issue: res.reason };
+      }),
+    }));
+  }, [rules]);
+
+  const allItems = evaluatedPortfolio.flatMap((c) => c.items);
   const highCount = allItems.filter((i) => i.status === 'HIGH').length;
   const medCount = allItems.filter((i) => i.status === 'MEDIUM').length;
   const passCount = allItems.filter((i) => i.status === 'PASS').length;
+
+  const currentContract = evaluatedPortfolio.find((c) => c.id === selectedContract.id) ?? evaluatedPortfolio[0];
+  const filteredItems = currentContract.items.filter((i) => filter === 'ALL' || i.status === filter);
+  const activeItem = currentContract.items.find((i) => i.id === selectedItemId) ?? currentContract.items[0];
 
   const openClause = (contract: PortfolioContract, item: PlaybookItem) => {
     setSelectedContract(contract);
@@ -35,9 +110,10 @@ export default function App() {
   const copyClientSummary = () => {
     const lines = [
       'LexGuard EU — 1-Minute Executive Brief',
-      `Reviewed ${PORTFOLIO_CONTRACTS.length} contracts using Deterministic Baltic/EU Playbook Rules (${highCount} Urgent Fixes, ${medCount} Negotiate, ${passCount} Safe).`,
+      `Active Rules: DPA=${rules.requireDpa ? 'ON' : 'OFF'} | EU Law=${rules.strictEuLaw ? 'ON' : 'OFF'} | Max Renewal=${rules.maxRenewalDays}d | Min Cap=${rules.minLiabilityMonths}mo`,
+      `Reviewed ${evaluatedPortfolio.length} contracts (${highCount} Urgent Fixes, ${medCount} Negotiate, ${passCount} Safe).`,
       '',
-      ...PORTFOLIO_CONTRACTS.map((c) => {
+      ...evaluatedPortfolio.map((c) => {
         const highs = c.items.filter((i) => i.status === 'HIGH').map((i) => i.shortTag).join(', ');
         return `• ${c.name} (${c.value}): ${highs ? 'HOLD — Urgent issues: ' + highs : 'READY / Minor negotiation'}`;
       }),
@@ -47,9 +123,6 @@ export default function App() {
     setTimeout(() => setSummaryCopied(false), 2000);
   };
 
-  const filteredItems = selectedContract.items.filter((i) => filter === 'ALL' || i.status === filter);
-  const activeItem = selectedContract.items.find((i) => i.id === selectedItemId) ?? selectedContract.items[0];
-
   return (
     <div style={{ minHeight: '100vh', background: '#F8FAFC', fontFamily: 'Inter, system-ui, sans-serif', color: '#0F172A' }}>
       {/* Top Navbar */}
@@ -58,29 +131,41 @@ export default function App() {
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0F172A' }}>
             ⚖️ LexGuard EU
             <span style={{ fontSize: 11, fontWeight: 700, background: '#DBEAFE', color: '#1E40AF', padding: '2px 8px', borderRadius: 999, marginLeft: 8 }}>
-              v2 Matrix
+              v3 Rule Engine
             </span>
           </h1>
           <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>Privacy-First Legal Contract Auditor for Baltic & EU Law Firms</p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
-            onClick={() => setView(view === 'matrix' ? 'detail' : 'matrix')}
-            style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+            onClick={() => setView('matrix')}
+            style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: view === 'matrix' ? '#0F172A' : '#FFF', color: view === 'matrix' ? '#FFF' : '#0F172A', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
           >
-            {view === 'matrix' ? '📄 Open Clause View' : '📊 Back to Matrix'}
+            📊 Matrix
+          </button>
+          <button
+            onClick={() => setView('rules')}
+            style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: view === 'rules' ? '#0F172A' : '#FFF', color: view === 'rules' ? '#FFF' : '#0F172A', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+          >
+            ⚙️ Playbook Rules (No-Code)
+          </button>
+          <button
+            onClick={() => setView('detail')}
+            style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: view === 'detail' ? '#0F172A' : '#FFF', color: view === 'detail' ? '#FFF' : '#0F172A', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+          >
+            📄 Clause View
           </button>
           <button
             onClick={copyClientSummary}
-            style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+            style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#1E40AF', color: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
           >
-            {summaryCopied ? '✅ Summary Copied!' : '📧 Copy 1-Min Client Brief'}
+            {summaryCopied ? '✅ Summary Copied!' : '📧 Copy 1-Min Brief'}
           </button>
         </div>
       </header>
 
       <main style={{ maxWidth: 1180, margin: '20px auto 40px', padding: '0 20px' }}>
-        {/* Compact Enterprise Hero Banner (Bryter + Legora Style) */}
+        {/* Compact Enterprise Hero Banner */}
         <section style={{ background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)', color: '#FFFFFF', borderRadius: 14, padding: '20px 24px', marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
           <div style={{ maxWidth: 700 }}>
             <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#93C5FD', marginBottom: 6 }}>
@@ -95,7 +180,7 @@ export default function App() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600 }}>
             <span style={{ background: 'rgba(255,255,255,0.1)', padding: '5px 12px', borderRadius: 999 }}>🔒 Microsoft Presidio (GDPR Gate)</span>
-            <span style={{ background: 'rgba(255,255,255,0.1)', padding: '5px 12px', borderRadius: 999 }}>⚙️ Deterministic Rules Engine</span>
+            <span style={{ background: 'rgba(255,255,255,0.1)', padding: '5px 12px', borderRadius: 999 }}>⚙️ No-Code Deterministic Rules</span>
             <span style={{ background: 'rgba(255,255,255,0.1)', padding: '5px 12px', borderRadius: 999 }}>👤 EU AI Act Art. 14 Oversight</span>
           </div>
         </section>
@@ -103,7 +188,7 @@ export default function App() {
         {/* Traffic Light KPIs */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 20 }}>
           {[
-            { key: 'ALL' as const, label: 'Total Contracts', val: `${PORTFOLIO_CONTRACTS.length} Files`, bg: '#FFFFFF', border: '#E2E8F0' },
+            { key: 'ALL' as const, label: 'Total Contracts', val: `${evaluatedPortfolio.length} Files`, bg: '#FFFFFF', border: '#E2E8F0' },
             { key: 'HIGH' as const, label: '🔴 Urgent Fixes', val: `${highCount} Clauses`, bg: '#FEF2F2', border: '#FECACA' },
             { key: 'MEDIUM' as const, label: '🟡 Negotiate', val: `${medCount} Clauses`, bg: '#FFFBEB', border: '#FDE68A' },
             { key: 'PASS' as const, label: '🟢 Safe / Compliant', val: `${passCount} Clauses`, bg: '#F0FDF4', border: '#BBF7D0' },
@@ -126,12 +211,77 @@ export default function App() {
           ))}
         </div>
 
+        {/* PLAYBOOK RULE BUILDER (NO-CODE) */}
+        {view === 'rules' && (
+          <div style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 24, marginBottom: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17 }}>⚙️ No-Code Playbook Rule Builder (Bryter-Style)</h3>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748B' }}>
+                  Change firm risk policies without editing code. KPIs and the Review Matrix recalculate in real time.
+                </p>
+              </div>
+              <button
+                onClick={() => setView('matrix')}
+                style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+              >
+                Apply & View Live Matrix →
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
+              <label style={{ border: '1px solid #E2E8F0', borderRadius: 10, padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>Require GDPR Art. 28 DPA</div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>Flag missing DPAs as Urgent</div>
+                </div>
+                <input type="checkbox" checked={rules.requireDpa} onChange={(e) => setRules({ ...rules, requireDpa: e.target.checked })} style={{ width: 18, height: 18 }} />
+              </label>
+
+              <label style={{ border: '1px solid #E2E8F0', borderRadius: 10, padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>Strict EU/Baltic Law Only</div>
+                  <div style={{ fontSize: 12, color: '#64748B' }}>Flag non-EU jurisdictions</div>
+                </div>
+                <input type="checkbox" checked={rules.strictEuLaw} onChange={(e) => setRules({ ...rules, strictEuLaw: e.target.checked })} style={{ width: 18, height: 18 }} />
+              </label>
+
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, padding: 14 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Max Auto-Renewal Notice</div>
+                <select
+                  value={rules.maxRenewalDays}
+                  onChange={(e) => setRules({ ...rules, maxRenewalDays: Number(e.target.value) as 30 | 60 | 90 })}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
+                >
+                  <option value={30}>30 Days (Strict)</option>
+                  <option value={60}>60 Days (Standard)</option>
+                  <option value={90}>90 Days (Flexible)</option>
+                </select>
+              </div>
+
+              <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, padding: 14 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Minimum Liability Cap</div>
+                <select
+                  value={rules.minLiabilityMonths}
+                  onChange={(e) => setRules({ ...rules, minLiabilityMonths: Number(e.target.value) as 6 | 12 })}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 13 }}
+                >
+                  <option value={6}>6 Months (Standard)</option>
+                  <option value={12}>12 Months (Strict)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* MATRIX VIEW */}
-        {view === 'matrix' ? (
+        {view === 'matrix' && (
           <div style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 14, overflowX: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <strong style={{ fontSize: 15 }}>📊 Tabular Review Matrix (Click any badge to inspect clause & copy safe redline)</strong>
-              <span style={{ fontSize: 12, color: '#166534', background: '#DCFCE7', padding: '3px 10px', borderRadius: 999, fontWeight: 600 }}>Zero-Leak GDPR Safe</span>
+              <strong style={{ fontSize: 15 }}>📊 Tabular Review Matrix (Live Deterministic Evaluation)</strong>
+              <span style={{ fontSize: 12, color: '#1E40AF', background: '#DBEAFE', padding: '3px 10px', borderRadius: 999, fontWeight: 600 }}>
+                Max Renewal: {rules.maxRenewalDays}d • Min Cap: {rules.minLiabilityMonths}m
+              </span>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 14 }}>
               <thead>
@@ -144,7 +294,7 @@ export default function App() {
                 </tr>
               </thead>
               <tbody>
-                {PORTFOLIO_CONTRACTS.map((contract) => (
+                {evaluatedPortfolio.map((contract) => (
                   <tr key={contract.id} style={{ borderTop: '1px solid #E2E8F0' }}>
                     <td style={{ padding: '14px 18px' }}>
                       <div style={{ fontWeight: 700, color: '#0F172A' }}>{contract.name}</div>
@@ -180,18 +330,20 @@ export default function App() {
               </tbody>
             </table>
           </div>
-        ) : (
-          /* DETAIL SPLIT-SCREEN VIEW */
+        )}
+
+        {/* DETAIL SPLIT-SCREEN VIEW */}
+        {view === 'detail' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 18 }}>
             <div style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 20 }}>
               <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>Source Clause Traceability</div>
-              <h2 style={{ margin: '4px 0 14px', fontSize: 18 }}>{selectedContract.name}</h2>
+              <h2 style={{ margin: '4px 0 14px', fontSize: 18 }}>{currentContract.name}</h2>
               <div style={{ background: '#FFFBEB', border: '2px solid #F59E0B', borderRadius: 10, padding: 16 }}>
                 <div style={{ fontWeight: 700, marginBottom: 6 }}>{activeItem.clauseTitle}</div>
                 <p style={{ margin: 0, lineHeight: 1.6, fontSize: 14 }}>{activeItem.clauseText}</p>
               </div>
               <div style={{ marginTop: 18, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {PORTFOLIO_CONTRACTS.map((c) => (
+                {evaluatedPortfolio.map((c) => (
                   <button
                     key={c.id}
                     onClick={() => { setSelectedContract(c); setSelectedItemId(c.items[0].id); }}
@@ -199,8 +351,8 @@ export default function App() {
                       padding: '6px 12px',
                       borderRadius: 8,
                       border: '1px solid #CBD5E1',
-                      background: c.id === selectedContract.id ? '#0F172A' : '#FFF',
-                      color: c.id === selectedContract.id ? '#FFF' : '#0F172A',
+                      background: c.id === currentContract.id ? '#0F172A' : '#FFF',
+                      color: c.id === currentContract.id ? '#FFF' : '#0F172A',
                       cursor: 'pointer',
                       fontSize: 12,
                       fontWeight: 600,
