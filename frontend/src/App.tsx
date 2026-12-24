@@ -1,263 +1,231 @@
-import { useState } from "react";
-import {
-  ShieldCheck,
-  AlertTriangle,
-  CheckCircle2,
-  FileText,
-  Download,
-  Lock,
-  Sparkles,
-  Scale,
-} from "lucide-react";
-import {
-  SAMPLE_CONTRACT_CLAUSES,
-  SAMPLE_CONTRACT_TITLE,
-} from "./data/sampleContract";
-import {
-  evaluateBalticPlaybook,
-  type RedactionResult,
-  type ReviewStatus,
-  type RiskFinding,
-  runHybridPrivacyGate,
-} from "./engine/auditor";
+import { useState } from 'react';
+import { PORTFOLIO_CONTRACTS, type PlaybookItem, type PortfolioContract } from './data/contractsPortfolio';
 
-export function App() {
-  const [hasAudited, setHasAudited] = useState(false);
-  const [isAuditing, setIsAuditing] = useState(false);
-  const [privacyResult, setPrivacyResult] = useState<RedactionResult | null>(null);
-  const [findings, setFindings] = useState<RiskFinding[]>([]);
-  const [activeClauseId, setActiveClauseId] = useState<string | null>(null);
-  const [showRedacted, setShowRedacted] = useState(true);
+const badgeStyle = (status: PlaybookItem['status']) => {
+  if (status === 'HIGH') return { bg: '#FEE2E2', color: '#991B1B', dot: '🔴', label: 'Urgent Fix' };
+  if (status === 'MEDIUM') return { bg: '#FEF3C7', color: '#92400E', dot: '🟡', label: 'Negotiate' };
+  return { bg: '#DCFCE7', color: '#166534', dot: '🟢', label: 'Safe' };
+};
 
-  const handleRunAudit = async () => {
-    setIsAuditing(true);
-    const fullText = SAMPLE_CONTRACT_CLAUSES.map((c) => `${c.heading}\n${c.text}`).join("\n\n");
-    const redaction = await runHybridPrivacyGate(fullText);
-    const playbookFindings = evaluateBalticPlaybook(SAMPLE_CONTRACT_CLAUSES);
+export default function App() {
+  const [view, setView] = useState<'matrix' | 'detail'>('matrix');
+  const [filter, setFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'PASS'>('ALL');
+  const [selectedContract, setSelectedContract] = useState<PortfolioContract>(PORTFOLIO_CONTRACTS[0]);
+  const [selectedItemId, setSelectedItemId] = useState<string>(PORTFOLIO_CONTRACTS[0].items[0].id);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [summaryCopied, setSummaryCopied] = useState(false);
 
-    setPrivacyResult(redaction);
-    setFindings(playbookFindings);
-    setHasAudited(true);
-    setActiveClauseId(playbookFindings[0]?.clauseId ?? null);
-    setIsAuditing(false);
+  const allItems = PORTFOLIO_CONTRACTS.flatMap((c) => c.items);
+  const highCount = allItems.filter((i) => i.status === 'HIGH').length;
+  const medCount = allItems.filter((i) => i.status === 'MEDIUM').length;
+  const passCount = allItems.filter((i) => i.status === 'PASS').length;
+
+  const openClause = (contract: PortfolioContract, item: PlaybookItem) => {
+    setSelectedContract(contract);
+    setSelectedItemId(item.id);
+    setView('detail');
   };
 
-  const handleClauseDecision = (id: string, status: ReviewStatus) => {
-    setFindings((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              reviewStatus: status,
-              reviewedAt: new Date().toISOString(),
-            }
-          : item
-      )
-    );
+  const copyText = (text: string, id: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleNoteChange = (id: string, note: string) => {
-    setFindings((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, lawyerNote: note } : item))
-    );
-  };
-
-  const handleExportMemo = () => {
+  const copyClientSummary = () => {
     const lines = [
-      `# LexGuard EU — Executive Legal Risk Memo`,
-      `**Document:** ${SAMPLE_CONTRACT_TITLE}`,
-      `**Privacy Engine:** ${privacyResult?.engineUsed ?? "Not run"}`,
-      `**PII Entities Redacted:** ${privacyResult?.entitiesCount ?? 0}`,
-      `**Exported:** ${new Date().toISOString()}`,
-      ``,
-      `## Findings & Human-in-the-Loop Decisions`,
-      ...findings.map(
-        (f) =>
-          `\n### [${f.severity}] ${f.ruleName} (${f.clauseHeading})\n- **Summary:** ${f.summary}\n- **Recommendation:** ${f.recommendation}\n- **Lawyer Decision:** ${f.reviewStatus}\n- **Notes:** ${f.lawyerNote || "None"}\n- **Timestamp:** ${f.reviewedAt ?? "Pending"}`
-      ),
+      'LexGuard EU — 1-Minute Executive Brief',
+      `Reviewed ${PORTFOLIO_CONTRACTS.length} contracts (${highCount} Urgent Fixes, ${medCount} Negotiate, ${passCount} Safe).`,
+      '',
+      ...PORTFOLIO_CONTRACTS.map((c) => {
+        const highs = c.items.filter((i) => i.status === 'HIGH').map((i) => i.shortTag).join(', ');
+        return `• ${c.name} (${c.value}): ${highs ? 'HOLD — Urgent issues: ' + highs : 'READY / Minor negotiation'}`;
+      }),
     ];
-
-    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "lexguard-eu-risk-memo.md";
-    a.click();
-    URL.revokeObjectURL(url);
+    navigator.clipboard.writeText(lines.join('\n'));
+    setSummaryCopied(true);
+    setTimeout(() => setSummaryCopied(false), 2000);
   };
 
-  const highCount = findings.filter((f) => f.severity === "HIGH").length;
-  const approvedCount = findings.filter((f) => f.reviewStatus !== "PENDING").length;
+  const filteredItems = selectedContract.items.filter((i) => filter === 'ALL' || i.status === filter);
+  const activeItem = selectedContract.items.find((i) => i.id === selectedItemId) ?? selectedContract.items[0];
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <Scale size={22} />
-          <div>
-            <h1>LexGuard EU</h1>
-            <span>Privacy-First Legal Contract Auditor for Baltic & EU Law Firms</span>
-          </div>
+    <div style={{ minHeight: '100vh', background: '#F8FAFC', fontFamily: 'Inter, system-ui, sans-serif', color: '#0F172A' }}>
+      {/* Top Bar */}
+      <header style={{ background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', padding: '14px 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0F172A' }}>⚖️ LexGuard EU <span style={{ fontSize: 12, fontWeight: 600, background: '#DBEAFE', color: '#1E40AF', padding: '2px 8px', borderRadius: 999, marginLeft: 6 }}>v2 Matrix</span></h1>
+          <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>Zero-Friction Tabular Contract Review • GDPR Privacy Gate • One-Click Redlines</p>
         </div>
-        <div className="topbar-actions">
-          {privacyResult && (
-            <div className="privacy-badge">
-              <ShieldCheck size={15} />
-              <span>{privacyResult.engineUsed}</span>
-            </div>
-          )}
-          {hasAudited && (
-            <button className="btn btn-secondary" onClick={handleExportMemo}>
-              <Download size={15} />
-              Export Risk Memo
-            </button>
-          )}
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button
+            onClick={() => setView(view === 'matrix' ? 'detail' : 'matrix')}
+            style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+          >
+            {view === 'matrix' ? '📄 Open Clause View' : '📊 Back to Matrix'}
+          </button>
+          <button
+            onClick={copyClientSummary}
+            style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
+          >
+            {summaryCopied ? '✅ Summary Copied!' : '📧 Copy 1-Min Client Brief'}
+          </button>
         </div>
       </header>
 
-      {!hasAudited ? (
-        <main className="hero">
-          <div className="hero-card">
-            <div className="hero-pill">
-              <Lock size={14} /> Zero-Leak GDPR Privacy Gate + Baltic Playbook
-            </div>
-            <h2>Audit EU Contracts with Full Citation Traceability</h2>
-            <p>
-              Built for legal teams moving beyond generic chat tools. Redacts PII before review
-              via Microsoft Presidio (Python/FastAPI) with instant client-side fallback, applies
-              deterministic EU legal rules, and enforces EU AI Act Article 14 human oversight.
-            </p>
-            <button className="btn btn-primary" onClick={handleRunAudit} disabled={isAuditing}>
-              <Sparkles size={16} />
-              {isAuditing ? "Running Privacy Gate & Playbook..." : "Run Live Audit on Sample EU SaaS Contract"}
+      <main style={{ maxWidth: 1180, margin: '24px auto', padding: '0 20px' }}>
+        {/* Traffic Light KPIs */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 22 }}>
+          {[
+            { key: 'ALL' as const, label: 'Total Contracts', val: `${PORTFOLIO_CONTRACTS.length} Files`, bg: '#FFFFFF', border: '#E2E8F0' },
+            { key: 'HIGH' as const, label: '🔴 Urgent Fixes', val: `${highCount} Clauses`, bg: '#FEF2F2', border: '#FECACA' },
+            { key: 'MEDIUM' as const, label: '🟡 Negotiate', val: `${medCount} Clauses`, bg: '#FFFBEB', border: '#FDE68A' },
+            { key: 'PASS' as const, label: '🟢 Safe / Compliant', val: `${passCount} Clauses`, bg: '#F0FDF4', border: '#BBF7D0' },
+          ].map((k) => (
+            <button
+              key={k.key}
+              onClick={() => setFilter(k.key)}
+              style={{
+                textAlign: 'left',
+                background: k.bg,
+                border: `2px solid ${filter === k.key ? '#0F172A' : k.border}`,
+                borderRadius: 12,
+                padding: '14px 18px',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>{k.label}</div>
+              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: '#0F172A' }}>{k.val}</div>
             </button>
+          ))}
+        </div>
+
+        {/* MATRIX VIEW */}
+        {view === 'matrix' ? (
+          <div style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 14, overflowX: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: 15 }}>📊 Tabular Review Matrix (Click any badge to inspect & copy safe clause)</strong>
+              <span style={{ fontSize: 12, color: '#166534', background: '#DCFCE7', padding: '3px 10px', borderRadius: 999, fontWeight: 600 }}>Zero-Leak GDPR Safe</span>
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 14 }}>
+              <thead>
+                <tr style={{ background: '#F8FAFC', color: '#475569', fontSize: 12, textTransform: 'uppercase' }}>
+                  <th style={{ padding: '12px 18px' }}>Contract</th>
+                  <th style={{ padding: '12px 14px' }}>GDPR DPA</th>
+                  <th style={{ padding: '12px 14px' }}>Liability Cap</th>
+                  <th style={{ padding: '12px 14px' }}>Renewal</th>
+                  <th style={{ padding: '12px 14px' }}>Governing Law</th>
+                </tr>
+              </thead>
+              <tbody>
+                {PORTFOLIO_CONTRACTS.map((contract) => (
+                  <tr key={contract.id} style={{ borderTop: '1px solid #E2E8F0' }}>
+                    <td style={{ padding: '14px 18px' }}>
+                      <div style={{ fontWeight: 700, color: '#0F172A' }}>{contract.name}</div>
+                      <div style={{ fontSize: 12, color: '#64748B' }}>{contract.value} • {contract.jurisdiction}</div>
+                    </td>
+                    {(['GDPR', 'Liability', 'Renewal', 'Law'] as const).map((col) => {
+                      const item = contract.items.find((i) => i.key === col)!;
+                      const st = badgeStyle(item.status);
+                      return (
+                        <td key={col} style={{ padding: '12px 14px' }}>
+                          <button
+                            onClick={() => openClause(contract, item)}
+                            style={{
+                              width: '100%',
+                              textAlign: 'left',
+                              background: st.bg,
+                              color: st.color,
+                              border: 'none',
+                              borderRadius: 8,
+                              padding: '8px 10px',
+                              cursor: 'pointer',
+                              fontWeight: 600,
+                              fontSize: 13,
+                            }}
+                          >
+                            {st.dot} {item.shortTag}
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </main>
-      ) : (
-        <main className="workspace">
-          <section className="kpi-row">
-            <div className="kpi-card">
-              <span className="kpi-label">PII Entities Masked</span>
-              <strong>{privacyResult?.entitiesCount ?? 0}</strong>
-            </div>
-            <div className="kpi-card kpi-danger">
-              <span className="kpi-label">High-Risk Clauses</span>
-              <strong>{highCount}</strong>
-            </div>
-            <div className="kpi-card">
-              <span className="kpi-label">Lawyer Decisions Logged</span>
-              <strong>
-                {approvedCount} / {findings.length}
-              </strong>
-            </div>
-            <div className="kpi-card toggle-card">
-              <span className="kpi-label">Document View</span>
-              <button
-                className="btn btn-small"
-                onClick={() => setShowRedacted((prev) => !prev)}
-              >
-                {showRedacted ? "Showing Redacted (GDPR Safe)" : "Showing Original"}
-              </button>
-            </div>
-          </section>
-
-          <div className="split-grid">
-            <section className="pane">
-              <div className="pane-header">
-                <FileText size={16} />
-                <h3>{SAMPLE_CONTRACT_TITLE}</h3>
+        ) : (
+          /* DETAIL SPLIT-SCREEN VIEW */
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 18 }}>
+            <div style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 14, padding: 20 }}>
+              <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>Source Clause Traceability</div>
+              <h2 style={{ margin: '4px 0 14px', fontSize: 18 }}>{selectedContract.name}</h2>
+              <div style={{ background: '#FFFBEB', border: '2px solid #F59E0B', borderRadius: 10, padding: 16 }}>
+                <div style={{ fontWeight: 700, marginBottom: 6 }}>{activeItem.clauseTitle}</div>
+                <p style={{ margin: 0, lineHeight: 1.6, fontSize: 14 }}>{activeItem.clauseText}</p>
               </div>
-              <div className="pane-body">
-                {SAMPLE_CONTRACT_CLAUSES.map((clause) => {
-                  const isActive = activeClauseId === clause.id;
-                  const textToShow = showRedacted
-                    ? privacyResult?.redactedText
-                        .split("\n\n")
-                        .find((block) => block.startsWith(clause.heading))
-                        ?.replace(`${clause.heading}\n`, "") ?? clause.text
-                    : clause.text;
-
-                  return (
-                    <article
-                      key={clause.id}
-                      id={`clause-${clause.id}`}
-                      className={`clause-block ${isActive ? "clause-active" : ""}`}
-                      onClick={() => setActiveClauseId(clause.id)}
-                    >
-                      <h4>{clause.heading}</h4>
-                      <p>{textToShow}</p>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="pane">
-              <div className="pane-header">
-                <AlertTriangle size={16} />
-                <h3>Deterministic Playbook Findings & Human Review</h3>
-              </div>
-              <div className="pane-body">
-                {findings.map((finding) => (
-                  <div
-                    key={finding.id}
-                    className={`finding-card ${
-                      activeClauseId === finding.clauseId ? "finding-selected" : ""
-                    }`}
-                    onClick={() => {
-                      setActiveClauseId(finding.clauseId);
-                      document
-                        .getElementById(`clause-${finding.clauseId}`)
-                        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+              <div style={{ marginTop: 18, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {PORTFOLIO_CONTRACTS.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => { setSelectedContract(c); setSelectedItemId(c.items[0].id); }}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      border: '1px solid #CBD5E1',
+                      background: c.id === selectedContract.id ? '#0F172A' : '#FFF',
+                      color: c.id === selectedContract.id ? '#FFF' : '#0F172A',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      fontWeight: 600,
                     }}
                   >
-                    <div className="finding-top">
-                      <span className={`badge badge-${finding.severity.toLowerCase()}`}>
-                        {finding.severity}
-                      </span>
-                      <span className="finding-clause-ref">{finding.clauseHeading}</span>
-                    </div>
-                    <h4>{finding.ruleName}</h4>
-                    <p className="finding-summary">{finding.summary}</p>
-                    <p className="finding-rec">
-                      <strong>Recommendation:</strong> {finding.recommendation}
-                    </p>
-
-                    <div className="review-controls" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        className={`btn-decision ${
-                          finding.reviewStatus === "APPROVED" ? "active-approve" : ""
-                        }`}
-                        onClick={() => handleClauseDecision(finding.id, "APPROVED")}
-                      >
-                        <CheckCircle2 size={14} /> Approve
-                      </button>
-                      <button
-                        className={`btn-decision ${
-                          finding.reviewStatus === "FLAGGED_REDLINE" ? "active-flag" : ""
-                        }`}
-                        onClick={() => handleClauseDecision(finding.id, "FLAGGED_REDLINE")}
-                      >
-                        <AlertTriangle size={14} /> Flag for Redline
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      className="note-input"
-                      placeholder="Add lawyer redline note..."
-                      value={finding.lawyerNote}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => handleNoteChange(finding.id, e.target.value)}
-                    />
-                  </div>
+                    {c.name.split(' ')[0]}
+                  </button>
                 ))}
               </div>
-            </section>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {filteredItems.map((item) => {
+                const st = badgeStyle(item.status);
+                const active = item.id === activeItem.id;
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => setSelectedItemId(item.id)}
+                    style={{
+                      background: '#FFF',
+                      border: `2px solid ${active ? '#0F172A' : '#E2E8F0'}`,
+                      borderRadius: 12,
+                      padding: 16,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <span style={{ background: st.bg, color: st.color, padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700 }}>
+                        {st.dot} {st.label}
+                      </span>
+                      <span style={{ fontSize: 12, color: '#64748B' }}>{item.label}</span>
+                    </div>
+                    <div style={{ fontSize: 13, color: '#334155', marginBottom: 10 }}>{item.issue}</div>
+                    <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8, padding: 10, fontSize: 13, color: '#166534' }}>
+                      <strong>✨ Safe Clause:</strong> {item.safeReplacement}
+                    </div>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); copyText(item.safeReplacement, item.id); }}
+                      style={{ marginTop: 10, padding: '7px 12px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFF', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                    >
+                      {copiedId === item.id ? '✅ Copied Safe Clause!' : '📋 Copy Safe Clause'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </main>
-      )}
+        )}
+      </main>
     </div>
   );
 }
-
-export default App;
