@@ -189,9 +189,9 @@ export default function App() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 20 }}>
           {[
             { key: 'ALL' as const, label: 'Total Contracts', val: `${evaluatedPortfolio.length} Files`, bg: '#FFFFFF', border: '#E2E8F0' },
-            { key: 'HIGH' as const, label: '🔴 Urgent Fixes', val: `${highCount} Clauses`, bg: '#FEF2F2', border: '#FECACA' },
-            { key: 'MEDIUM' as const, label: '🟡 Negotiate', val: `${medCount} Clauses`, bg: '#FFFBEB', border: '#FDE68A' },
-            { key: 'PASS' as const, label: '🟢 Safe / Compliant', val: `${passCount} Clauses`, bg: '#F0FDF4', border: '#BBF7D0' },
+            { key: 'HIGH' as const, label: '🔴 Urgent Fixes', val: `${highCount} ${highCount === 1 ? "Clause" : "Clauses"}`, bg: '#FEF2F2', border: '#FECACA' },
+            { key: 'MEDIUM' as const, label: '🟡 Negotiate', val: `${medCount} ${medCount === 1 ? "Clause" : "Clauses"}`, bg: '#FFFBEB', border: '#FDE68A' },
+            { key: 'PASS' as const, label: '🟢 Safe / Compliant', val: `${passCount} ${passCount === 1 ? "Clause" : "Clauses"}`, bg: '#F0FDF4', border: '#BBF7D0' },
           ].map((k) => (
             <button
               key={k.key}
@@ -406,3 +406,4 @@ export default function App() {
     </div>
   );
 }
+
