@@ -35,7 +35,7 @@ export default function App() {
   const copyClientSummary = () => {
     const lines = [
       'LexGuard EU — 1-Minute Executive Brief',
-      `Reviewed ${PORTFOLIO_CONTRACTS.length} contracts (${highCount} Urgent Fixes, ${medCount} Negotiate, ${passCount} Safe).`,
+      `Reviewed ${PORTFOLIO_CONTRACTS.length} contracts using Deterministic Baltic/EU Playbook Rules (${highCount} Urgent Fixes, ${medCount} Negotiate, ${passCount} Safe).`,
       '',
       ...PORTFOLIO_CONTRACTS.map((c) => {
         const highs = c.items.filter((i) => i.status === 'HIGH').map((i) => i.shortTag).join(', ');
@@ -52,11 +52,16 @@ export default function App() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#F8FAFC', fontFamily: 'Inter, system-ui, sans-serif', color: '#0F172A' }}>
-      {/* Top Bar */}
+      {/* Top Navbar */}
       <header style={{ background: '#FFFFFF', borderBottom: '1px solid #E2E8F0', padding: '14px 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0F172A' }}>⚖️ LexGuard EU <span style={{ fontSize: 12, fontWeight: 600, background: '#DBEAFE', color: '#1E40AF', padding: '2px 8px', borderRadius: 999, marginLeft: 6 }}>v2 Matrix</span></h1>
-          <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>Zero-Friction Tabular Contract Review • GDPR Privacy Gate • One-Click Redlines</p>
+          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: '#0F172A' }}>
+            ⚖️ LexGuard EU
+            <span style={{ fontSize: 11, fontWeight: 700, background: '#DBEAFE', color: '#1E40AF', padding: '2px 8px', borderRadius: 999, marginLeft: 8 }}>
+              v2 Matrix
+            </span>
+          </h1>
+          <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>Privacy-First Legal Contract Auditor for Baltic & EU Law Firms</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button
@@ -74,9 +79,29 @@ export default function App() {
         </div>
       </header>
 
-      <main style={{ maxWidth: 1180, margin: '24px auto', padding: '0 20px' }}>
+      <main style={{ maxWidth: 1180, margin: '20px auto 40px', padding: '0 20px' }}>
+        {/* Compact Enterprise Hero Banner (Bryter + Legora Style) */}
+        <section style={{ background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)', color: '#FFFFFF', borderRadius: 14, padding: '20px 24px', marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+          <div style={{ maxWidth: 700 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#93C5FD', marginBottom: 6 }}>
+              Deterministic Logic + AI • Not a Generic Chatbot
+            </div>
+            <h2 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 700 }}>
+              Audit EU Contracts with Rule-Based Precision & Full Citation Traceability
+            </h2>
+            <p style={{ margin: 0, fontSize: 13, color: '#CBD5E1', lineHeight: 1.5 }}>
+              Risk decisions are enforced by deterministic Baltic/EU playbook rules — AI only assists with compliant redline suggestions, keeping lawyers in full control.
+            </p>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600 }}>
+            <span style={{ background: 'rgba(255,255,255,0.1)', padding: '5px 12px', borderRadius: 999 }}>🔒 Microsoft Presidio (GDPR Gate)</span>
+            <span style={{ background: 'rgba(255,255,255,0.1)', padding: '5px 12px', borderRadius: 999 }}>⚙️ Deterministic Rules Engine</span>
+            <span style={{ background: 'rgba(255,255,255,0.1)', padding: '5px 12px', borderRadius: 999 }}>👤 EU AI Act Art. 14 Oversight</span>
+          </div>
+        </section>
+
         {/* Traffic Light KPIs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 22 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, marginBottom: 20 }}>
           {[
             { key: 'ALL' as const, label: 'Total Contracts', val: `${PORTFOLIO_CONTRACTS.length} Files`, bg: '#FFFFFF', border: '#E2E8F0' },
             { key: 'HIGH' as const, label: '🔴 Urgent Fixes', val: `${highCount} Clauses`, bg: '#FEF2F2', border: '#FECACA' },
@@ -104,8 +129,8 @@ export default function App() {
         {/* MATRIX VIEW */}
         {view === 'matrix' ? (
           <div style={{ background: '#FFF', border: '1px solid #E2E8F0', borderRadius: 14, overflowX: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: 15 }}>📊 Tabular Review Matrix (Click any badge to inspect & copy safe clause)</strong>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <strong style={{ fontSize: 15 }}>📊 Tabular Review Matrix (Click any badge to inspect clause & copy safe redline)</strong>
               <span style={{ fontSize: 12, color: '#166534', background: '#DCFCE7', padding: '3px 10px', borderRadius: 999, fontWeight: 600 }}>Zero-Leak GDPR Safe</span>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 14 }}>
@@ -207,11 +232,11 @@ export default function App() {
                       <span style={{ background: st.bg, color: st.color, padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700 }}>
                         {st.dot} {st.label}
                       </span>
-                      <span style={{ fontSize: 12, color: '#64748B' }}>{item.label}</span>
+                      <span style={{ fontSize: 12, color: '#64748B' }}>⚙️ Rule: {item.label}</span>
                     </div>
                     <div style={{ fontSize: 13, color: '#334155', marginBottom: 10 }}>{item.issue}</div>
                     <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8, padding: 10, fontSize: 13, color: '#166534' }}>
-                      <strong>✨ Safe Clause:</strong> {item.safeReplacement}
+                      <strong>✨ AI Suggested Safe Clause:</strong> {item.safeReplacement}
                     </div>
                     <button
                       onClick={(e) => { e.stopPropagation(); copyText(item.safeReplacement, item.id); }}
