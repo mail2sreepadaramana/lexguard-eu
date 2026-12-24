@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PORTFOLIO_CONTRACTS, type PlaybookItem, type PortfolioContract } from './data/contractsPortfolio';
 import { LEGAL_GLOSSARY, type LegalTermDef } from './data/legalGlossary';
+import PdfAuditPanel from './components/PdfAuditPanel';
 
 type Rules = {
   requireDpa: boolean;
@@ -71,7 +72,7 @@ const renderInteractiveText = (text: string, onSelect: (d: LegalTermDef) => void
   });
 };
 export default function App() {
-  const [view, setView] = useState<'matrix' | 'detail' | 'rules'>('matrix');
+  const [view, setView] = useState<'matrix' | 'detail' | 'rules' | 'pdf'>('matrix');
   const [filter, setFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'PASS'>('ALL');
   const [selectedContract, setSelectedContract] = useState<PortfolioContract>(PORTFOLIO_CONTRACTS[0]);
   const [selectedItemId, setSelectedItemId] = useState<string>(PORTFOLIO_CONTRACTS[0].items[0].id);
@@ -157,10 +158,10 @@ export default function App() {
             onClick={() => setView('rules')}
             style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: view === 'rules' ? '#0F172A' : '#FFF', color: view === 'rules' ? '#FFF' : '#0F172A', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
           >
-            ⚙️ Playbook Rules (No-Code)
+            ⚙️ Playbook Rules
           </button>
           <button
-            onClick={() => setView('detail')}
+            onClick={() => setView('pdf')}
             style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: view === 'detail' ? '#0F172A' : '#FFF', color: view === 'detail' ? '#FFF' : '#0F172A', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
           >
             📄 Clause View
@@ -342,6 +343,7 @@ export default function App() {
           </div>
         )}
 
+        {view === 'pdf' && <PdfAuditPanel />}
         {/* DETAIL SPLIT-SCREEN VIEW */}
         {view === 'detail' && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: 18 }}>
@@ -426,6 +428,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
