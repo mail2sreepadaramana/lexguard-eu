@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { PORTFOLIO_CONTRACTS, type PlaybookItem, type PortfolioContract } from './data/contractsPortfolio';
+import { LEGAL_GLOSSARY, type LegalTermDef } from './data/legalGlossary';
 
 type Rules = {
   requireDpa: boolean;
@@ -61,12 +62,21 @@ const badgeStyle = (status: PlaybookItem['status']) => {
   return { bg: '#DCFCE7', color: '#166534', dot: '🟢', label: 'Safe' };
 };
 
+const renderInteractiveText = (text: string, onSelect: (d: LegalTermDef) => void) => {
+  const rx = new RegExp(`\\b(${LEGAL_GLOSSARY.map((g) => g.term).sort((a, b) => b.length - a.length).join('|')})\\b`, 'gi');
+  return text.split(rx).map((part, i) => {
+    const m = LEGAL_GLOSSARY.find((g) => g.term.toLowerCase() === part.toLowerCase());
+    if (!m) return <span key={i}>{part}</span>;
+    return <button key={i} type="button" onClick={() => onSelect(m)} style={{ background: '#DBEAFE', color: '#1E40AF', border: 'none', borderBottom: '2px solid #2563EB', borderRadius: 4, padding: '0 4px', fontWeight: 600, fontSize: 'inherit', cursor: 'pointer' }}>{part}</button>;
+  });
+};
 export default function App() {
   const [view, setView] = useState<'matrix' | 'detail' | 'rules'>('matrix');
   const [filter, setFilter] = useState<'ALL' | 'HIGH' | 'MEDIUM' | 'PASS'>('ALL');
   const [selectedContract, setSelectedContract] = useState<PortfolioContract>(PORTFOLIO_CONTRACTS[0]);
   const [selectedItemId, setSelectedItemId] = useState<string>(PORTFOLIO_CONTRACTS[0].items[0].id);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [activeTerm, setActiveTerm] = useState<LegalTermDef | null>(LEGAL_GLOSSARY[0]);
   const [summaryCopied, setSummaryCopied] = useState(false);
 
   const [rules, setRules] = useState<Rules>({
@@ -340,8 +350,18 @@ export default function App() {
               <h2 style={{ margin: '4px 0 14px', fontSize: 18 }}>{currentContract.name}</h2>
               <div style={{ background: '#FFFBEB', border: '2px solid #F59E0B', borderRadius: 10, padding: 16 }}>
                 <div style={{ fontWeight: 700, marginBottom: 6 }}>{activeItem.clauseTitle}</div>
-                <p style={{ margin: 0, lineHeight: 1.6, fontSize: 14 }}>{activeItem.clauseText}</p>
+                <p style={{ margin: 0, lineHeight: 1.7, fontSize: 14 }}>{renderInteractiveText(activeItem.clauseText, setActiveTerm)}</p>
               </div>
+              {activeTerm && (
+                <div style={{ marginTop: 14, background: '#EFF6FF', border: '1px solid #93C5FD', borderRadius: 10, padding: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <strong style={{ fontSize: 14, color: '#1E3A8A' }}>📘 {activeTerm.term}</strong>
+                    <span style={{ fontSize: 11, fontWeight: 700, background: '#FFF', color: '#1E40AF', padding: '2px 8px', borderRadius: 999 }}>{activeTerm.citation}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#1E293B', marginBottom: 4 }}>{activeTerm.definition}</div>
+                  <div style={{ fontSize: 12, color: '#1E40AF', fontWeight: 600 }}>Playbook: <span style={{ fontWeight: 400, color: '#334155' }}>{activeTerm.playbookNote}</span></div>
+                </div>
+              )}
               <div style={{ marginTop: 18, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {evaluatedPortfolio.map((c) => (
                   <button
@@ -406,6 +426,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
