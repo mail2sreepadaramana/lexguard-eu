@@ -167,6 +167,10 @@ export default function App() {
           <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>Privacy-First Legal Contract Auditor for Baltic & EU Law Firms</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <label style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#059669', color: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+            {uploading ? 'Reading...' : '+ Add Contract'}
+            <input type="file" accept=".pdf,.docx,.txt" onChange={handleAddFile} style={{ display: 'none' }} />
+          </label>
           <button
             onClick={() => setView('matrix')}
             style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: view === 'matrix' ? '#0F172A' : '#FFF', color: view === 'matrix' ? '#FFF' : '#0F172A', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
@@ -251,8 +255,12 @@ export default function App() {
                   Change firm risk policies without editing code. KPIs and the Review Matrix recalculate in real time.
                 </p>
               </div>
-              <button
-                onClick={() => setView('matrix')}
+              <label style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#059669', color: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+            {uploading ? 'Reading...' : '+ Add Contract'}
+            <input type="file" accept=".pdf,.docx,.txt" onChange={handleAddFile} style={{ display: 'none' }} />
+          </label>
+          <button
+            onClick={() => setView('matrix')}
                 style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#0F172A', color: '#FFF', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
               >
                 Apply & View Live Matrix →
@@ -447,6 +455,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 

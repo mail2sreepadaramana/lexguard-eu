@@ -108,8 +108,10 @@ export function buildContractFromText(fileName: string, rawText: string): Portfo
   return {
     id: `uploaded-${Date.now()}`,
     name: fileName.replace(/\.(pdf|docx|txt)$/i, ''),
+    vendor: 'Uploaded Client File',
     value: 'Uploaded Doc',
     jurisdiction: hasDelaware ? 'Non-EU Flag' : 'EU / Review',
     items,
   };
 }
+
